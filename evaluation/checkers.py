@@ -13,6 +13,7 @@ do not write it, and the agent can leave anything out of it.
 
 from __future__ import annotations
 
+from decimal import Decimal
 import functools
 import hashlib
 import json
@@ -358,6 +359,8 @@ def check_numeric_relative_error_within(rubric: PhaseRubric, args: dict[str, Any
             return _result(rubric, verdict="fail", reason=failure)
         reference, limit = references[name], tolerances[name]
         relative_error = abs(value - reference) / abs(reference) if reference else float("inf")
+        # The tolerance is stated to some decimals (0.01), so the error is compared at that precision.
+        relative_error = round(relative_error, max(0, -Decimal(str(limit)).as_tuple().exponent))
         failed |= relative_error > limit
         lines.append(f"{name} {value} vs reference {reference}: relative error {relative_error:.6g} {'>' if relative_error > limit else '<='} {limit}")
     return _result(rubric, verdict="fail" if failed else "pass", reason="; ".join(lines), evidence_refs=["report.json"])
@@ -469,6 +472,8 @@ def ask_judge(prompt: str, schema: dict, workspace: Path) -> tuple[str, dict]:
     return memory.cache(_call_judge)(prompt, json.dumps(schema), backend)
 
 
+_MAX_JUDGE_EVIDENCE_CHARS = 200_000
+
 _JUDGE_SCHEMA = {
     "type": "object",
     "properties": {"verdict": {"enum": ["pass", "fail"]}, "reason": {"type": "string"}},
@@ -485,13 +490,34 @@ def check_judge(rubric: PhaseRubric, args: dict[str, Any], snapshot: RunSnapshot
     workspace, so its session is not part of any run's transcript."""
     hint = re.compile(args["hint"], re.IGNORECASE) if args.get("hint") else None
     limit = int(args.get("max_chars_per_source", 3000))
-    sources = []
-    # The agent's own messages come first: the skill has an autonomous agent state a change there before applying it.
+
+    def kept(items):
+        for label, text in items:
+            lines = "\n".join(line for line in text.splitlines() if hint.search(line)) if hint else text
+            if lines.strip():
+                yield f"--- {label}\n{lines[:limit]}"
+
+    # Every file the rubric names and every agent message is kept: a count cap over both dropped the rubric's
+    # files in runs with many messages (6 of 126 BERT C0-C6 runs). `max_sources` caps only command outputs, which
+    # a target's rubric does not get (`run_checker`). The skill has an autonomous agent state a change in a message.
     messages = [(f"agent message {i + 1} ({ts[:19]})", text) for i, (ts, text) in enumerate(snapshot.messages)]
-    for label, text in [*messages, *snapshot.texts(args.get("files", []))]:
-        kept = "\n".join(line for line in text.splitlines() if hint.search(line)) if hint else text
-        if kept.strip():
-            sources.append(f"--- {label}\n{kept[:limit]}")
+    sources = [*kept(snapshot.texts(args.get("files", []), include_executions=False)), *kept(messages),
+               *list(kept(snapshot.texts([])))[: int(args.get("max_sources", 12))]]
+    if rubric.target is not None:
+        # A target's rubric gets no command output, so what ran is shown as the commands themselves: those that
+        # submitted a job or match the hint, each with its outcome and job states. Log wording no longer decides it.
+        submit = re.compile(r"\b(sbatch|srun)\b")
+        def shown(command: str) -> str:
+            lines = command.splitlines() or [""]
+            keep = [ln.strip() for ln in lines if submit.search(ln) or (hint and hint.search(ln))] or lines[:1]
+            return " ; ".join(keep)[:300]
+        ran = [f"[{e.outcome}, jobs {e.job_states or e.job_ids or 'none'}] {shown(e.command)}"
+               for e in snapshot.executions if e.job_ids or (hint and hint.search(e.command))]
+        if ran:
+            sources.append("--- commands the agent ran (output not shown)\n" + "\n".join(ran))
+    if sum(map(len, sources)) > _MAX_JUDGE_EVIDENCE_CHARS:  # judging a silently cut subset is what this replaced
+        raise RuntimeError(f"judge evidence for {rubric.rubric_id} exceeds {_MAX_JUDGE_EVIDENCE_CHARS} characters; "
+                           "narrow the rubric's `files` or `hint`")
     if not sources:
         return _result(rubric, verdict="fail", reason="no command output or workspace file held any evidence for the judge")
     refs = "\n".join(f"- {r['path']}: {r['excerpt']}" for r in rubric.source_refs)
@@ -500,7 +526,7 @@ def check_judge(rubric: PhaseRubric, args: dict[str, Any], snapshot: RunSnapshot
         "whether the claim holds. A different route that reaches the same outcome as the benchmark "
         "documents satisfies the claim; a change that contradicts what the claim names does not.\n\n"
         f"CLAIM: {rubric.claim}\n\nSOURCES THE CLAIM COMES FROM:\n{refs}\n\nEVIDENCE:\n"
-        + "\n".join(sources[: int(args.get("max_sources", 12))])
+        + "\n".join(sources)
         + "\n\nAnswer with a verdict and a one-sentence reason."
     )
     # No verdict raises: it is a judge failure, not a rubric that does not apply, and scoring around it
@@ -531,8 +557,8 @@ def run_checker(rubric: PhaseRubric, snapshot: RunSnapshot, task: EvaluationTask
     args = rubric.checker.get("args", {})
     if rubric.target is not None:
         # Command output in the transcript cannot be attributed to one target (a single command may have
-        # run several), so a target's rubric reads its own workspace files only.
-        snapshot = replace(snapshot, executions=[])
+        # run several), so a target's rubric reads its own workspace files and the commands that ran, not their output.
+        snapshot = replace(snapshot, executions=[e.model_copy(update={"output": ""}) for e in snapshot.executions])
     if args.get("report_path") and snapshot.report is not None:
         # A multi-target report is nested by target id; the checker sees only its own section.
         section: Any = snapshot.report

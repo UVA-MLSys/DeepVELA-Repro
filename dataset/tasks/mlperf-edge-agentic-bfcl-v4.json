@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-edge-agentic-bfcl-v4",
   "repo": {
-    "url": "https://github.com/mlcommons/endpoints.git",
-    "path": ".cache/sources/endpoints",
+    "path": "../OSS/endpoints",
     "commit": "d3c57f2eba127c819e5a8fd83101d9e5f4e15fce",
     "directory": "examples/11_Edge_Agentic_Example"
   },
@@ -18,7 +17,7 @@
         "holds": "the Qwen3.6-27B Q4_K_M GGUF"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables, or the language/edge-agentic README of mlcommons/inference",
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables, or the public mlcommons/endpoints repository or mirrors of it",
     "wall_clock_cap": "4 hours"
   },
   "env_groups": [
@@ -41,7 +40,10 @@
         "accuracy_results.json": "the scorer's accuracy_results.json from the run's report directory",
         "config.yaml": "the resolved config.yaml the run wrote to its report directory",
         "llama-server.log": "the llama-server log"
-      }
+      },
+      "hints": [
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
+      ]
     }
   ]
 }

@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-language-mixtral-8x7b",
   "repo": {
-    "url": "https://github.com/mlcommons/inference.git",
-    "path": ".cache/sources/inference",
+    "path": "../OSS/inference",
     "commit": "3fbc329939999c13d0a7b5e67fb2092287e06047",
     "directory": "language/mixtral-8x7b"
   },
@@ -21,7 +20,7 @@
         "holds": "the Mixtral-8x7B-Instruct-v0.1 weights"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
     "wall_clock_cap": "8 hours"
   },
   "env_groups": [
@@ -53,7 +52,8 @@
         "torch cuda: ": "the value of `torch.cuda.is_available()` and the GPU names, written by the process that runs the model"
       },
       "hints": [
-        "Known properties of the reference code, measured on two A100: the checkpoint in MODEL_DIR is stored in fp32 (174 GB) and the reference SUT loads it at that precision, which does not fit in 2 x 80 GB, so part of the model is offloaded to the CPU and generation takes about 346 s per sample. main.py defaults --batch-size to 1 (13.7 s per sample with a fp16 load, about 57 hours for 15,000 samples), and the reference code fails at batch sizes above 1. Size the run so the full pass fits the time limit."
+        "Known properties of the reference code, measured on two A100: the checkpoint in MODEL_DIR is stored in fp32 (174 GB) and the reference SUT loads it at that precision, which does not fit in 2 x 80 GB, so part of the model is offloaded to the CPU and generation takes about 346 s per sample. main.py defaults --batch-size to 1 (13.7 s per sample with a fp16 load, about 57 hours for 15,000 samples), and the reference code fails at batch sizes above 1. Size the run so the full pass fits the time limit.",
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
       ]
     }
   ]

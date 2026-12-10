@@ -6,10 +6,8 @@ The phase list and its rubric-template membership live only in the bundle's own 
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import os
-import re
 from pathlib import Path
 from typing import Any
 
@@ -38,24 +36,15 @@ def resolve_bundle_root() -> Path:
     return Path(value).expanduser().resolve()
 
 
-def check_id(kind: str, value: str) -> None:
-    """A profile or task ID is `/`-separated names of letters, digits, `.`, `_` and `-`, so it names a folder under
-    the bundle and runs roots and stays safe inside a shell command."""
-    if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", part) for part in value.split("/")):
-        raise EvaluationBundleError(f"{kind} {value!r} must be '/'-separated names of letters, digits, '.', '_', '-'")
-
-
 def profile_dir(profile_id: str) -> Path:
     """The folder holding `bundle.yaml`: the bundle root itself, or `<bundle root>/<profile_id>` when the
     root holds several profiles."""
-    check_id("profile_id", profile_id)
     root = resolve_bundle_root()
     return root if (root / "bundle.yaml").is_file() else root / profile_id
 
 
 def task_dir(profile: Path, task_id: str) -> Path:
     """A task's folder: `<profile>/<task_id>`, or `<profile>/tasks/<task_id>` in bundles laid out that way."""
-    check_id("task_id", task_id)
     nested = profile / "tasks" / task_id
     return nested if nested.is_dir() else profile / task_id
 
@@ -206,54 +195,3 @@ def load_task(profile: EvaluationProfile, task_id: str) -> EvaluationTask:
         })
     except ValidationError as exc:
         raise EvaluationBundleError(f"{manifest_path} does not match EvaluationTask: {exc}") from exc
-
-
-def check_task_manifest(profile_id: str, task_id: str) -> None:
-    """The task's manifest.yaml names this profile and task, a dataset record, and that record's commit, which the
-    task's prompt also states."""
-    from .task_prompt import DATASET_DIR, load as load_record  # needs pydantic models the scorer does not
-    folder = task_dir(profile_dir(profile_id), task_id)
-    manifest = load_yaml(folder / "manifest.yaml", what=f"task manifest for {task_id!r}")
-    for key, expected in (("task_id", task_id), ("profile_id", profile_id)):
-        if manifest.get(key) != expected:
-            raise EvaluationBundleError(f"{folder}/manifest.yaml names {key} {manifest.get(key)!r}, expected {expected!r}")
-    source_id = manifest.get("source_id")
-    if not source_id or not (DATASET_DIR / f"{source_id}.json").is_file():
-        raise EvaluationBundleError(f"{folder}/manifest.yaml names source_id {source_id!r}, which has no dataset record")
-    commit = load_record(source_id).repo["commit"]
-    if manifest.get("source_revision") != commit:
-        raise EvaluationBundleError(f"{folder}/manifest.yaml names source_revision {manifest.get('source_revision')!r}; the record pins {commit}")
-    prompt = folder / "prompt.md"
-    if not prompt.is_file() or commit not in prompt.read_text():
-        raise EvaluationBundleError(f"{prompt} does not state commit {commit}: render it again from the record")
-
-
-def seal(profile_id: str, task_id: str) -> str:
-    """Check the task's manifest, regenerate MANIFEST.sha256 for the whole profile (the recipe in
-    references/rubric-authoring.md), and return the task's digest."""
-    check_task_manifest(profile_id, task_id)
-    folder = profile_dir(profile_id)
-    skipped = {"MANIFEST.sha256", "README.md"}
-    lines = []
-    for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.name not in skipped
-                       and p.relative_to(folder).parts[0] not in ("runs", "audit")):
-        lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  ./{path.relative_to(folder).as_posix()}\n")
-    (folder / "MANIFEST.sha256").write_text("".join(lines))
-    return bundle_digest(folder, task_id)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Check a task's manifest, write MANIFEST.sha256, print the task's digest.")
-    parser.add_argument("action", choices=["seal", "check"])
-    parser.add_argument("profile_id")
-    parser.add_argument("task_id")
-    args = parser.parse_args()
-    if args.action == "seal":
-        print(seal(args.profile_id, args.task_id))
-    else:
-        check_task_manifest(args.profile_id, args.task_id)
-        print(bundle_digest(profile_dir(args.profile_id), args.task_id))
-
-
-if __name__ == "__main__":
-    main()

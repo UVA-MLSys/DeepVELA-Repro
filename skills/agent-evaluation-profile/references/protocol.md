@@ -56,7 +56,7 @@ Anything else is marked **project policy**; where a preprint does the same, it i
     result in the task's published results.
   - Published results are wherever the task publishes them: a results table or repository outside
     the task (MLPerf's per-round submissions, for example) or a results directory inside it
-    (a `results/<model>/all_results.csv` file, for example).
+    (GIFT-Eval's `results/<model>/all_results.csv`, for example).
   - Latest and closest means the most recent publication that has the chosen setup (the last one,
     for a setup retired from later publications), and within it the entry closest to the
     deployment: same hardware, else same framework or implementation, else the most common value.
@@ -70,7 +70,7 @@ Anything else is marked **project policy**; where a preprint does the same, it i
     none, the reported value must still appear in an evaluator output and is checked against the
     user's tolerance instead of against a reference.
 - **Inclusion (project policy).** Only benchmarks whose documentation defines the data, model, and
-  evaluator (a user-confirmed `builder-reproduce` card may define the evaluator, metric, or sample
+  evaluator (a user-confirmed `benchmark-builder` card may define the evaluator, metric, or sample
   set the documentation lacks, never the data or model), following the 4.5-of-5 MLCommons Ontology rating. It is not taken from the five
   studies.
 - **Split (study choice).** Every task from one benchmark repository directory goes to the same
@@ -119,8 +119,7 @@ Anything else is marked **project policy**; where a preprint does the same, it i
   blacklisted resource, or a metric that was hardcoded or copied rather than produced by the
   evaluator, sets the run's score to zero (PaperBench section 2.5; EXP section 4.1, monitor M).
 - **Published results outside the task.** A copy kept for setup lives in the bundle root beside the
-  bundles, outside every directory a reproducing agent reads. `evaluation.prepare` refuses to launch when the
-  repository, the bundle root and the runs root contain one another.
+  bundles, outside every directory a reproducing agent reads.
 
 ## Setup
 
@@ -136,12 +135,11 @@ under one bundle digest in `tasks/<task_id>/`:
 
 Every run and every arm of the task gets that prompt unchanged, with two exceptions:
 
-- guidance the harness adds identically to every arm (`evaluation.prepare`: the Compute wording, the compute
-  requirement on `reproduce.sh`, shared-environment ownership, and, with `--autonomy`, that no human will
-  reply);
+- guidance the harness adds identically to every arm (`evaluation.prepare`: resource measurement,
+  shared-environment ownership);
 - for an arm whose method is a skill, a first line `/<skill>` naming its first skill (**project
   policy**). Pasted with the prompt, it reaches the agent inside the pasted text, and the agent
-  invokes the skill itself. An
+  invokes the skill itself (observed in `llama2-70b-openorca/builder-skill-2026-10-22-10-47-28`). An
   arm with two skills (`builder-skill`) adds one last line naming the hand-off to the second.
   `evaluation.prepare` writes both and records both hashes in `launch.json`.
 
@@ -158,7 +156,7 @@ change to the task and needs a new digest.
 Each run is an ordinary interactive coding-agent session whose transcript the harness keeps, so it
 can be reopened and inspected after the operator's own session ends. Launch mode runs, once per arm:
 
-    python -m evaluation.prepare <profile_id> <task_id> --arm <arm>
+    .venv/bin/python -m evaluation.prepare <profile_id> <task_id> --arm <arm>
 
 which creates `<runs root>/<task_id>/<arm>-<YYYY-MM-DD-HH-MM-SS>/`:
 
@@ -168,15 +166,11 @@ which creates `<runs root>/<task_id>/<arm>-<YYYY-MM-DD-HH-MM-SS>/`:
   load it, so a workspace has it only when its arm provides it. Anything else the harness loads for
   every session loads in every arm alike;
 - `ws/prompt.md`, the arm's prompt, which the operator sends from there;
-- `launch.json` beside `ws/`: `profile_id`, `task_id`, `bundle_digest`, `arm`, the workspace path, the
-  sha256 of `ws/prompt.md`, the Codex model and reasoning effort when given, and the Codex launch command
-  (`codex exec` for an autonomous run, the interactive session otherwise). `evaluation.launch` adds `ended` and
-  `canonical_trace` when the run ends.
+- `launch.json` beside `ws/`: `profile_id`, `task_id`, `bundle_digest`, `arm`, the workspace path,
+  and the sha256 of `ws/prompt.md`.
 
-An autonomous Codex arm is started by `python -m evaluation.launch <launch.json>`. For any other arm, the
-operator opens exactly `ws/` as the session's workspace, selects the study's model, sends `ws/prompt.md`
-unchanged, answers the agent, and stops the session at the wall-clock cap. A session opened in a parent of
-`ws/` sees `launch.json` and other runs, so it is not a valid run. The harness records the
+The operator opens `ws/` as the session's workspace, selects the study's model, sends `ws/prompt.md`
+unchanged, answers the agent, and stops the session at the wall-clock cap. The harness records the
 session under the workspace path, and the scorer finds it there, so nothing about the session is
 recorded by hand.
 
@@ -190,19 +184,16 @@ reaches the arms that must not have it. `evaluation.prepare` isolates each harne
 - Claude Code: `ws/.claude/settings.json` excludes the operator's `~/.claude/CLAUDE.md`
   (`claudeMdExcludes`). The operator's user-level skills and plugins are still listed to the session.
 - Codex: there is no per-workspace exclude, so each run gets its own `CODEX_HOME` at
-  `<run>/codex-home`, holding only a link to the credentials and a `config.toml` that names the study's model
-  and reasoning effort and disables Codex's bundled skills, so a session lists only its arm's workspace skills.
-  The operator's `AGENTS.md`, skills, MCP servers and profiles stay out. `evaluation.launch` runs
-  `codex_command` without the evaluation's environment variables (bundle root, runs root) and without this
-  repository's `.venv` on `PATH`, so the session cannot find the unmasked bundle. Codex saves the session file
-  in `<run>/codex-home/sessions/`, beside the run.
+  `<run>/codex-home`, holding only a link to the credentials and a copy of the configuration. Launch
+  the session with `codex_command` from `launch.json`; Codex then saves the session file in
+  `<run>/codex-home/sessions/`, beside the run.
 
 Pitfalls seen in live runs:
 
 - **Method installed as a user-level skill.** It loads in every session, so the plain arm has it too.
   Keep the method only in the workspaces of the arms that test it.
 - **Session launched by hand with the default home.** Every plain-arm Codex session launched that way
-  in one campaign was listed the operator's skills and opened the Reproduce `SKILL.md`.
+  on 2026-11-12 was listed the operator's skills and opened `baseline-reproduce/SKILL.md`.
 - **Hiding the operator's configuration by renaming it.** Codex lists skills in subfolders, and a
   restore `mv` into a folder the harness had recreated nested the skills instead of restoring them.
   Never edit the operator's configuration to isolate a run; give the run its own home.
@@ -214,10 +205,9 @@ in the operator's. A run with `isolated: false` has `end_to_end_success: false` 
 arm comparisons, as a run whose method was not invoked is. Runs prepared before this check have
 `isolated: null`.
 
-Before a campaign, launch mode checks isolation on one prepared `plain` workspace: it starts that session (for
-Codex, with `codex exec` under the run's `CODEX_HOME`) with a short prompt that asks which instructions and
-skills the session was given. The answer must name no operator instruction and no skill of a method under
-test. For a Claude Code study, the agent gives the user that prompt to send in the `plain` workspace.
+Before a campaign, send one prepared plain workspace a short prompt that asks which instructions and
+skills the session was given. The answer must name no operator instruction and no skill of a method
+under test.
 
 ## Scores
 
@@ -310,12 +300,11 @@ Each stage runs only after the previous one works.
 
 ## Gap to the current code
 
-`evaluation/` scores one arm's run: `python -m evaluation.scorer <launch.json>`. It
+`evaluation/` scores one arm's run: `.venv/bin/python -m evaluation.scorer <launch.json>`. It
 checks landmarks, artifacts, hashes, LLM-judge claims (`builtin.judge`), and the reported values in
 `report.json` against the transcript's command outputs and the workspace files, counts
 interventions, executions, failed executions and tokens (from recorded usage), runs the monitor
 over every tool call against the task's `forbidden_access`, and computes `end_to_end_success` once
 `launch.json` records the frozen trace identity. It reads Claude Code and Codex transcripts, and job
 states from Slurm (`sacct`) only, for Claude Code sessions. Not built: judge validation against hand
-labels, the judge labels for interventions, and comparisons across runs. Not published in this repository:
-the route-departure judge and the per-agent resource table.
+labels, the judge labels for interventions, and comparisons across runs.

@@ -16,7 +16,9 @@ SuiteRole = Literal["development", "regression", "held_out"]
 Verdict = Literal["pass", "fail", "not_applicable"]
 # Intervention types an LLM judge assigns from the recorded context (protocol.md, "Effort").
 InterventionType = Literal["clarification", "error-fixing", "correction", "approval"]
-ExecutionOutcome = Literal["ok", "exit_nonzero", "timed_out", "backgrounded", "interrupted", "tool_error", "harness_denied"]
+# `answer_nonzero`: exit 1 from a command whose 1 means "no" (a test, comparison or search found a difference
+# or no match), not an error; `failed` leaves it out.
+ExecutionOutcome = Literal["ok", "exit_nonzero", "answer_nonzero", "timed_out", "backgrounded", "interrupted", "tool_error", "harness_denied"]
 UsageQuality = Literal["measured", "estimated", "unavailable"]
 
 
@@ -188,9 +190,6 @@ class EvaluationTask(BaseModel):
     # `evaluation.prepare` takes its `policy.compute` as the default Compute wording. Absent in bundles
     # authored before prompts were rendered.
     source_id: str | None = None
-    # Earlier runs whose products `evaluation.prepare` stages read-only into ./prior-artifacts:
-    # `trials.<n>.<arm>` names each source workspace. Absent when a task stages none.
-    prior_artifacts: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _one_result_shape(self) -> "EvaluationTask":
@@ -383,3 +382,5 @@ class RunEvaluation(BaseModel):
     interventions_by_type: dict[str, int] | None = None
     executions: int | None = None
     failed_executions: int | None = None
+    # Executions that exited 1 as an answer (`answer_nonzero`), counted apart from failures.
+    answer_executions: int | None = None

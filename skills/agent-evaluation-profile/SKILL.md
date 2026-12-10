@@ -1,6 +1,6 @@
 ---
 name: agent-evaluation-profile
-description: Reproduce a benchmark task with and without the Reproduce skills. Sets up the task (frozen rubric, masked source, fixed task prompt), prepares and starts each arm's run, and scores a finished run. Use when asked to reproduce, set up, launch, score, grade, or evaluate a benchmark task or run.
+description: Set up a benchmark task for evaluated reproduction runs (frozen rubric, masked source, fixed task prompt), then prepare and launch each arm. Use when asked to set up or author an evaluation profile/rubric bundle for a task, or to launch, score, grade, or evaluate a finished run.
 ---
 
 # Agent evaluation profile
@@ -14,8 +14,8 @@ Never ask the user to do something you can do yourself. Do it, using the saved a
 user's part is only what needs a person:
 
 - the decisions that are theirs (author mode);
-- sending the prompt of an arm you cannot start yourself, and answering the agent if the run is
-  interactive;
+- running each arm's session: open `ws/`, paste the text of its `prompt.md`,
+  answer the agent, stop at the cap;
 - hand-labelling the judge-validation sample.
 
 ## Contents
@@ -34,12 +34,9 @@ answer.
 
 - For an item not yet answered, ask the user once, with its recommendation, and record the answer
   there, relative to this repository's root when it can be.
-- Install the Python dependencies once: `python -m pip install -r requirements.txt`.
 - Run every `evaluation.*` command from the repository root with `EVALUATION_BUNDLE_DIR`,
   `REPRODUCTION_RUNS_DIR` and `EVALUATION_JUDGE` set from those answers (sections 1, 2 and 4). The
   code has no default for any of them.
-- For scheduler runs, ask the account, partition and GPU items only when the user says runs go through
-  Slurm, and fill the Compute wordings from those answers.
 - Never write a deployment answer into this skill, its references, or the code.
 
 ## Pick the mode
@@ -71,19 +68,13 @@ newest `<arm>-*` run under `<runs root>/<task_id>/` and say which one. Do not as
 
 ## Author mode
 
-1. Find or write the dataset record `dataset/tasks/<source_id>.json` ([schema](../../docs/dataset-schema.md)).
-   Clone `repo.url` into `repo.path` if the clone is missing, then check out `repo.commit` in it, every time:
-   records share clones (every MLPerf record uses `.cache/sources/inference`), so the clone may be at another
-   record's commit. Ask the user to approve the commit when the record is new.
-   Read the task repository's own documentation, evaluator, and configuration first. Every rubric
+1. Read the task repository's own documentation, evaluator, and configuration first. Every rubric
    claim must come from that source, not from this skill and not from memory. Author one task at a
    time, when the user first reproduces it; never author ahead for tasks nobody has asked for.
    Present the options the task defines, each with a recommendation, and let the user choose:
    - evaluation setup(s): each choice the task's documentation defines (variants, accuracy or
      quality classes, scenarios or modes), named as the documentation names them;
-   - where the task's inputs are cached for runs, as read-only paths the task prompt will give. Fetch the
-     datasets and checkpoints there by the documentation's own procedure, and check their counts and published
-     checksums, before the preflight check;
+   - where the task's inputs are cached for runs, as read-only paths the task prompt will give;
    - metric(s) the evaluator prints, one or several;
    - reference for each metric: the candidate entries from the task's published results, wherever
      the task publishes them (recommend the latest and closest, [protocol](references/protocol.md),
@@ -131,7 +122,7 @@ newest `<arm>-*` run under `<runs root>/<task_id>/` and say which one. Do not as
    [schema](../../docs/dataset-schema.md)); never write it by hand:
 
    ```bash
-   python -m evaluation.task_prompt <source_id> [--tasks <the env group's task ids>] \
+   .venv/bin/python -m evaluation.task_prompt <source_id> [--tasks <the env group's task ids>] \
      --out <task folder>/prompt.md
    ```
 
@@ -139,10 +130,9 @@ newest `<arm>-*` run under `<runs root>/<task_id>/` and say which one. Do not as
      `benchmark_prompts.json` is; only the record varies.
    - `--out` also writes `tasks.json` beside the prompt: the selected tasks' records, which the
      prompt points to and `prepare` copies into the workspace.
-   - When the renderer names a field the record lacks, put the user's answer in the record and render
-     again.
-   - Record `source_id: <source_id>` and `source_revision: <the record's commit>` in
-     `tasks/<task_id>/manifest.yaml`.
+   - When the renderer names a field the record lacks, put the user's answer in
+     the record `dataset/tasks/<source_id>.json`, and render again.
+   - Record `source_id: <source_id>` in `tasks/<task_id>/manifest.yaml`.
    - Every run and every arm of this task gets this prompt unchanged; a skill arm gets only the
      added invocation line ([protocol](references/protocol.md), "Setup"). A different prompt is a
      different task and needs re-authoring and a new digest.
@@ -154,14 +144,8 @@ newest `<arm>-*` run under `<runs root>/<task_id>/` and say which one. Do not as
    - Its `task_prompt` names the entry command the documentation gives, as the CORE-Bench and
      SocSci-Repro-Bench task prompts do. The environment procedure stays out, as in CORE-Bench
      Hard, and recovering it is part of the task.
-6. Write `bundle.yaml`, then seal the bundle, which checks the task manifest against the record and the
-   prompt, writes `MANIFEST.sha256`, and prints the task's digest:
-
-   ```bash
-   python -m evaluation.bundle seal <profile_id> <task_id>
-   ```
-
-   The manifest covers `prompt.md`, `tasks.json`, `masked.txt`, and `source.tar.gz` with the rubrics.
+6. Write `bundle.yaml`, then the content manifest and digest, then verify that the bundle loads. The
+   manifest covers `prompt.md`, `tasks.json`, `masked.txt`, and `source.tar.gz` with the rubrics.
 7. Update `<bundle_root>/INDEX.md` in this same pass:
    - if step 2 created a new `profile_id`, add one row: `profile_id`, domain/reproduction-shape
      summary, and the new `task_id`;
@@ -178,7 +162,7 @@ Hard rules:
   `python -c "from pathlib import Path; print(Path('<bundle_root>').resolve())"` before writing.
 - A claim with no source path, SHA-256, and quoted excerpt is not a rubric. The source is the task
   repository or, for a task-defining fact the repository lacks (evaluator, metric, sample set), a
-  user-confirmed `builder-reproduce` card frozen in `tasks/<task_id>/`; the prompt then states that
+  user-confirmed `benchmark-builder` card frozen in `tasks/<task_id>/`; the prompt then states that
   fact (step 5). Otherwise drop the claim or record it as an open question for the user.
 - Do not choose the metric, the reference, or the tolerance: the user does (step 1). The rubric
   records their answers and checks the run's reported values against them.
@@ -201,46 +185,29 @@ To start an arm, run this yourself from the repository root:
 
 ```bash
 EVALUATION_BUNDLE_DIR=<section 1> REPRODUCTION_RUNS_DIR=<section 2> \
-  python -m evaluation.prepare <profile_id> <task_id> --arm <arm>
+  .venv/bin/python -m evaluation.prepare <profile_id> <task_id> --arm <arm>
 ```
 
 - Add `--compute local|slurm|hybrid|cpu` only to override the default, which is the dataset
-  `policy.compute` of the manifest's `source_id`. A manifest without `source_id` needs the flag. Use
-  `local` when the preferences say runs execute on this machine, and compare this machine's GPU
-  (`nvidia-smi`) with the record's `platform` first: the platform is a task fact, so a mismatch means
-  editing the record, rendering again, and sealing again.
-- Add `--autonomy` when the study's help level is autonomous. Without it, the session stops to ask.
-- Add `--model <ID>` and `--effort <level>` with the study's Codex model and reasoning effort (section 4).
-  `prepare` writes them into the run's `CODEX_HOME` and `launch.json` records them; for Claude Code, the
-  user selects the model in the session.
+  `policy.compute` of the manifest's `source_id`. A manifest without `source_id` needs the flag.
+- Add `--autonomy` for experiment runs where no human will reply. Without it, the session stops to
+  ask.
 
-These choices are recorded in `launch.json`. Runs on different compute are never pooled for wall clock.
-Before the first arm of a study, check isolation on one prepared `plain` workspace
-([protocol](references/protocol.md), "The operator's configuration stays out of every run").
+Both are recorded in `launch.json`. Runs on different compute are never pooled for wall clock.
 
-Then start each arm yourself where you can; the user should only have to send a prompt or wait:
+Start each arm with:
 
-- Autonomous Codex arm: run `python -m evaluation.launch <launch.json>` in the background, never a
-  hand-written command, so the run receives none of the operator's configuration or the evaluation's
-  variables. It runs the prepared command, then freezes the run by recording `ended` and
-  `canonical_trace`. Report the workspace path and that the run has started.
-- Any other arm (Claude Code, or an interactive run): reply with only the workspace path the command
-  prints, and tell the user to open exactly that `ws/` directory, not the run directory or any parent, as
-  the workspace of a new editor window, start a new chat there, and send the text of `ws/prompt.md`
-  unchanged, keeping its first line first. A session opened in a parent sees `launch.json` and other
-  runs. Do not repeat the prompt in the chat. For an interactive Codex run, give the user the
-  `codex_command` from `launch.json` to run in a terminal.
+```bash
+.venv/bin/python -m evaluation.launch <launch.json>
+```
 
-Tell the user to send every later message to you (the repository chat), only after the run has ended,
-never in `ws/`.
+This runs the prepared command and freezes the run by recording `ended` and `canonical_trace`. A
+run started another way is frozen afterwards with `--freeze-only`.
 
 ## Score
 
-When the user says a run has ended, confirm with `sacct -j` that its Slurm jobs are terminal (the job IDs
-are in the `executions.jsonl` that `python -m evaluation.transcript extract <ws> --out <dir>` writes), and
-touch no job another arm started. Freeze a run that `evaluation.launch` did not start with
-`python -m evaluation.launch <launch.json> --freeze-only`, then score it with
-`python -m evaluation.scorer <launch.json> --write`. A digest mismatch is an integrity failure; report it rather than
+After the run is frozen, score it with `.venv/bin/python -m evaluation.scorer <launch.json> --write`.
+`evaluation.departures` is optional. A digest mismatch is an integrity failure; report it rather than
 scoring around it. Report `token_count_quality: unavailable` unless recorded usage exists, and never
 reconstruct token counts. Cold-cache and warm-cache runs are separate conditions and must not be pooled.
 Delete a run's generated data only after it is scored: rubrics read files such as the accuracy log.

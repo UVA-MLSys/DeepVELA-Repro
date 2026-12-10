@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-vision-medical-imaging-3d-unet",
   "repo": {
-    "url": "https://github.com/mlcommons/inference.git",
-    "path": ".cache/sources/inference",
+    "path": "../OSS/inference",
     "commit": "3fbc329939999c13d0a7b5e67fb2092287e06047",
     "directory": "vision/medical_imaging/3d-unet-kits19"
   },
@@ -22,7 +21,7 @@
         "holds": "3dunet_kits19_pytorch.ptc"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
     "wall_clock_cap": "1 hour"
   },
   "env_groups": [
@@ -49,7 +48,10 @@
       },
       "log_lines": {
         "pytorch device: ": "the device the model's parameters are on"
-      }
+      },
+      "hints": [
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
+      ]
     }
   ]
 }

@@ -3,7 +3,7 @@
 A dataset record describes one benchmark source and the tasks it provides. `evaluation/task_prompt.py` renders a
 task prompt from a record through the fixed template `skills/agent-evaluation-profile/assets/task_prompt.md`, and
 writes the selected tasks' records to `tasks.json`, which the agent receives beside the prompt. Records live in
-`dataset/tasks/<source_id>.json`; a controlled study's records live in `dataset/tasks/<study>/<name>.json`.
+`dataset/tasks/<source_id>.json`.
 Author mode (`agent-evaluation-profile`) writes and edits records from your answers; this page is the format it
 follows.
 
@@ -77,5 +77,4 @@ record, render it and read the prompt once for any sentence that repeats another
 
 ## Records shipped
 
-The MLPerf Inference sources (`mlperf-*.json`) and the 3D U-Net controlled-study record
-(`mlperf-c0-c6/3d-unet-kits19.json`). Every shipped record renders.
+The MLPerf Inference sources (`mlperf-*.json`). Every shipped record renders.

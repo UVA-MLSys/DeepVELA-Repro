@@ -40,7 +40,7 @@ A starting `bundle.yaml` is in [assets/bundle.yaml](../assets/bundle.yaml).
 ## One profile, many metrics
 
 `profile_id` names a reproduction *shape* (the phase list and rubric claim shapes), not a task and
-not a metric. One shape covers every source: the profile
+not a metric. One shape covers every source (MLPerf Inference, HeCBench, GIFT-Eval): the profile
 `reproduce`, with one `tasks/<task_id>/` per task underneath it and four phases:
 
 - `environment`: the toolchain and dependencies work;
@@ -48,12 +48,12 @@ not a metric. One shape covers every source: the profile
 - `execution`: the documented route ran in full on the required scope;
 - `result`: the benchmark's own evaluator ran and its value is accepted.
 
-The phases follow the stages related work separates (PaperBench's Execution and Result Match
-leaves, ResearchEnvBench's environment stages). A task never
-gets its own profile just because its metric differs.
+The phases follow the stages related work separates (PaperBench's Execution and Result Match leaves, ResearchEnvBench's environment stages). A task never
+gets its own profile just because its metric differs. `mlperf_inference_accuracy` (five
+MLPerf-specific phases) is frozen: past runs record its digests.
 
 The metric's identity lives entirely in the task, never in the profile (models in
-`evaluation/schema.py`; the bundle loads with `python -m evaluation.scorer`):
+`evaluation/schema.py`; the bundle loads with `.venv/bin/python -m evaluation.scorer`):
 
 - `QualityContract.result_name_type_and_direction` and `acceptance_rule` are free text, authored
   per task from that task's own documentation: `"mean_dice, float, higher_is_better"` for 3D-UNet,
@@ -70,6 +70,8 @@ The metric's identity lives entirely in the task, never in the profile (models i
     fields that identify the entry, and the value's excerpt exactly as written there.
   - For an MLPerf `runs.csv` row: round, submitter, system, benchmark, and scenario, with the
     `accuracy_raw` excerpt (CSV doubles embedded quotes).
+  - For a GIFT-Eval `results/<model>/all_results.csv` row: the model and `dataset` value, with the
+    metric column's excerpt.
   - This checker compares symmetric relative error, which is the wrong tolerance for a metric that
     is already a percent: a 1% relative band around an error rate of 2% is 0.02 points.
 - For a one-sided or absolute rule the user chooses instead, such as MLPerf's `accuracy-target`
@@ -95,16 +97,14 @@ set, no backend a preflight check can exercise, a fundamentally different evalua
 non-MLPerf domain using `source_setup`/`build`/`execution`/`test_validation` phases and a pass/fail
 test-suite verdict instead of a numeric metric.
 
-Seal the bundle last, which checks the task manifest and regenerates `MANIFEST.sha256`. The harness reads
-the lines for `bundle.yaml`, `checkers/`, `rubrics/` and the task's folder only
-(`evaluation.bundle.bundle_digest`), so authoring one task never changes another task's digest:
+Compute the digest last. The harness reads the lines for `bundle.yaml`, `checkers/`, `rubrics/` and
+the task's folder only (`evaluation.bundle.bundle_digest`), so authoring one task never changes
+another task's digest:
 
 ```bash
-python -m evaluation.bundle seal <profile_id> <task_id>
+cd <profile folder> && find . \( -path ./runs -o -path ./audit \) -prune -o -type f ! -name MANIFEST.sha256 ! -name README.md -print0 \
+  | sort -z | xargs -0 sha256sum > MANIFEST.sha256 && sha256sum MANIFEST.sha256
 ```
-
-The manifest lists every file under the profile folder except `runs/`, `audit/`, `README.md` and itself, as
-`sha256  ./relative/path`.
 
 ## What is a rubric
 
@@ -233,7 +233,7 @@ shares a split ([protocol](protocol.md), "Split").
 
 `suite_role: held_out` requires that no prior reproduction run, generated result, or
 developer-guided repair trace for this workload is visible to the run. Check
-the runs root and the benchmark's own run directory before claiming it.
+`runs/reproduction/<benchmark>/` and the benchmark's own run directory before claiming it.
 
 ## Multi-target tasks
 

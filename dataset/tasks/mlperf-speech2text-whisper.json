@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-speech2text-whisper",
   "repo": {
-    "url": "https://github.com/mlcommons/inference.git",
-    "path": ".cache/sources/inference",
+    "path": "../OSS/inference",
     "commit": "3fbc329939999c13d0a7b5e67fb2092287e06047",
     "directory": "speech2text"
   },
@@ -21,8 +20,8 @@
         "holds": "the whisper-large-v3 weights"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
-    "wall_clock_cap": "2 hours"
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
+    "wall_clock_cap": "3 hours"
   },
   "env_groups": [
     {
@@ -46,7 +45,10 @@
       },
       "log_lines": {
         "torch cuda: ": "the value of `torch.cuda.is_available()` and the GPU names, written by the process that runs the model"
-      }
+      },
+      "hints": [
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
+      ]
     }
   ]
 }

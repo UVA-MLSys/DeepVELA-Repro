@@ -1,12 +1,12 @@
 # Local preferences
 
-This deployment's answers, read by `skills/agent-evaluation-profile`. The file ships unanswered. The agent asks
+This deployment's answers, read by `skills/agent-evaluation-profile` and `skills/baseline-reproduce`. The file ships unanswered. The agent asks
 each item once, the first time a mode needs it, with its recommendation, writes the answer here, and reuses it
 in later sessions until the user says it changed. A path is recorded relative to this repository's root when it
 can be. Nothing task-specific belongs here: task answers go into the task's dataset record and bundle.
 
 An item reads `Answer: unanswered` until it is answered. A `{{...}}` value in a Compute wording is unanswered;
-`evaluation.prepare` refuses to launch with one left in the wording it uses.
+fill every one in the wording a launch uses, because `evaluation.prepare` does not check and would send the placeholder to the agent.
 
 Contents: 1 Bundle root; 2 Runs root; 3 Compute and environment; 4 Study; 5 Shared caches.
 
@@ -24,7 +24,7 @@ Answer: unanswered
 Where launch mode creates each arm's run directory, `ws/` and `launch.json`. It must be outside this repository
 and must not contain, or lie inside, the bundle root.
 
-Recommendation: `../evaluation-runs`.
+Recommendation: `../evaluation-runs`. Export the answer as `REPRODUCTION_RUNS_DIR`, which `evaluation.prepare` requires.
 
 Answer: unanswered
 
@@ -91,10 +91,11 @@ Compute: run every run that uses a GPU directly on this machine's GPU, and submi
 
 Choices that hold for every task of one study ([protocol](../skills/agent-evaluation-profile/references/protocol.md)).
 
-- Arms to run: `plain` (no reproduction skill), `skill` (Reproduce), `builder-skill` (Builder + Reproduce).
+- Arms to run: `plain` (no reproduction skill), `skill` (`baseline-reproduce`), `builder-skill` (`benchmark-builder`, then `baseline-reproduce`).
   Recommendation: all three. Answer: unanswered
-- Agent harness and model, the same for every arm: Claude Code or Codex, and, for Codex, the model ID and
-  reasoning effort, which launch mode passes as `--model` and `--effort`. Answer: unanswered
+- Agent model for Codex arms: `evaluation/prepare.py` fixes it in `CODEX_MODEL` and `CODEX_REASONING_EFFORT`, and writes it
+  into each run's `CODEX_HOME`; there is no `--model` option, so edit those constants to change the study's model. A Claude Code
+  arm uses the model chosen in its chat window. Use the same model for every arm. Answer: unanswered
 - Judge for claims a rubric checks by reading the transcript (`EVALUATION_JUDGE`): `codex` (the `codex` CLI must
   be on `PATH`, or `CODEX_BIN` set) or `claude:<model ID>`. A judge from the same vendor as the agents under test
   favors their output, so recommend the other vendor. Answer: unanswered

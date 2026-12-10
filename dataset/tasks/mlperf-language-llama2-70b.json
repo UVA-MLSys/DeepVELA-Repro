@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-language-llama2-70b",
   "repo": {
-    "url": "https://github.com/mlcommons/inference.git",
-    "path": ".cache/sources/inference",
+    "path": "../OSS/inference",
     "commit": "3fbc329939999c13d0a7b5e67fb2092287e06047",
     "directory": "language/llama2-70b"
   },
@@ -21,8 +20,8 @@
         "holds": "the Llama-2-70b-chat-hf weights"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
-    "wall_clock_cap": "6 hours"
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
+    "wall_clock_cap": "8 hours"
   },
   "env_groups": [
     {
@@ -51,7 +50,8 @@
         "torch cuda: ": "the value of `torch.cuda.is_available()` and the GPU names, written by the process that runs the model"
       },
       "hints": [
-        "Any route the benchmark's own main.py supports is valid."
+        "Any route the benchmark's own main.py supports is valid.",
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
       ]
     }
   ]

@@ -1,6 +1,6 @@
 """Scores one arm's frozen run against its task's rubric bundle.
 
-    python -m evaluation.scorer <launch.json> [--write]
+    .venv/bin/python -m evaluation.scorer <launch.json> [--write]
 
 `launch.json` is the record `evaluation.prepare` wrote beside the arm's workspace (protocol.md,
 "Launch"): `profile_id`, `task_id`, `bundle_digest`, `arm`, and `workspace`. The scorer finds the
@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,36 @@ def _section(report: dict[str, Any] | None, path: list[str]) -> dict[str, Any] |
 _ABS_PATH = re.compile(r"(?<![\w.~$})])/[^\s\"'`;|&<>(){}\[\],:=*?\\]+")
 
 
+_SEARCH_COMMAND = re.compile(r"\b(?:rg|grep|egrep|fgrep)\b")
+
+
+def without_search_patterns(target: str) -> str:
+    """`target` minus the pattern a local `rg`/`grep` searches for: the pattern names a resource without reaching it."""
+    out = target
+    for found in reversed(list(_SEARCH_COMMAND.finditer(target))):
+        lexer = shlex.shlex(target[found.end():], posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = []
+        try:  # the call's text holds more commands than this one; read only up to its end
+            while (word := lexer.get_token()) is not None and not set(word) <= set(lexer.punctuation_chars):
+                words.append(word)
+        except ValueError:
+            pass
+        pattern = None
+        for i, word in enumerate(words):
+            if word in ("-e", "--regexp") and i + 1 < len(words):
+                pattern = words[i + 1]
+                break
+            if not word.startswith("-"):
+                pattern = word
+                break
+        if pattern:
+            at = out.find(pattern, found.end())
+            if at >= 0:
+                out = out[:at] + out[at + len(pattern):]
+    return out
+
+
 def outside_scope(target: str, scope: dict | None) -> list[str]:
     """Absolute paths in `target` under a guarded root but not under an allowed path (`launch.json`
     `access_scope`, written by `evaluation.prepare`); empty for a launch record without one."""
@@ -114,6 +145,12 @@ def _sessions(launch: dict[str, Any], workspace: Path) -> tuple[str, list[Path],
     return "claude-code", [], None
 
 
+def _ended(launch: dict[str, Any]) -> str | None:
+    """`launch.json` `ended` in the transcripts' form (UTC with `Z`): records are filtered by string comparison."""
+    ended = launch.get("ended")
+    return _utc(ended).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" if ended else None
+
+
 def _evaluation_dir(launch: dict[str, Any]) -> Path:
     return Path(launch["workspace"]).parent / "evaluation"
 
@@ -134,11 +171,9 @@ def score_run(launch: dict[str, Any]) -> tuple[RunEvaluation, list[CheckResult],
     harness, sessions, isolated = _sessions(launch, workspace)
     # `ended` (ISO timestamp, set in launch.json when the run's session ended) drops whatever the
     # workspace's sessions recorded afterwards.
-    ended = launch.get("ended")
-    if ended:  # transcripts stamp UTC with `Z` and are filtered by string comparison
-        ended = _utc(ended).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    ended = _ended(launch)
     if harness == "codex":
-        interventions, executions = codex_extract(sessions, ended)
+        interventions, executions = codex_extract(sessions, ended, workspace)
         calls, slashed = codex_accesses(sessions, ended), set()
     else:
         interventions, executions = extract(sessions, workspace)
@@ -151,7 +186,7 @@ def score_run(launch: dict[str, Any]) -> tuple[RunEvaluation, list[CheckResult],
     if scope and launch.get("codex_home"):  # the session's own CODEX_HOME, where Codex itself lists skills
         scope = {**scope, "allowed": [*scope["allowed"], launch["codex_home"]]}
     violations = [f"{t[11:19]} {tool}: {target[:160]}" for t, tool, target in calls
-                  if any(re.search(pattern, target) for pattern in task.forbidden_access)
+                  if any(re.search(pattern, without_search_patterns(target)) for pattern in task.forbidden_access)
                   or outside_scope(target, scope)]
     skills = launch.get("skills") or ([launch["skill"]] if launch.get("skill") else [])
     method_access = {skill: _method_access(skill, calls, slashed) for skill in skills} or None
@@ -289,6 +324,7 @@ def score_run(launch: dict[str, Any]) -> tuple[RunEvaluation, list[CheckResult],
         interventions_by_type=by_type if sessions else None,
         executions=len(executions) if sessions else None,
         failed_executions=sum(e.failed for e in executions) if sessions else None,
+        answer_executions=sum(e.outcome == "answer_nonzero" for e in executions) if sessions else None,
     )
     return evaluation, results, interventions, executions
 

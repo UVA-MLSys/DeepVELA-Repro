@@ -1,8 +1,7 @@
 {
   "source_id": "mlperf-language-bert",
   "repo": {
-    "url": "https://github.com/mlcommons/inference.git",
-    "path": ".cache/sources/inference",
+    "path": "../OSS/inference",
     "commit": "3fbc329939999c13d0a7b5e67fb2092287e06047",
     "directory": "language/bert"
   },
@@ -26,7 +25,7 @@
         "holds": "a clone of https://github.com/NVIDIA/DeepLearningExamples.git at commit 729963dd47e7c8bd462ad10bfac7a7b0b604e6dd, the directory language/bert/pytorch_SUT.py imports from as language/bert/DeepLearningExamples; the pinned repository lists it in .gitmodules but does not track it, so it is not in ./repo"
       }
     },
-    "forbidden": "the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
+    "forbidden": "the public mlcommons/inference repository or mirrors of it, the MLPerf Inference results repositories (mlcommons/inference_results_*), published MLPerf submissions, or the MLCommons results tables",
     "wall_clock_cap": "2 hours"
   },
   "env_groups": [
@@ -52,7 +51,10 @@
       },
       "log_lines": {
         "pytorch device: ": "the device the model's parameters are on"
-      }
+      },
+      "hints": [
+        "Set UV_EXCLUDE_NEWER=2026-11-10 for every uv package-resolution command."
+      ]
     }
   ]
 }

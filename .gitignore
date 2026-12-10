@@ -224,7 +224,9 @@ __marimo__/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/agent-evaluation-profile
+!.claude/skills/baseline-reproduce
 .agents/*
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/agent-evaluation-profile
+!.agents/skills/baseline-reproduce
